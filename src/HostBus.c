@@ -51,10 +51,10 @@ static int address_allowed(const char* address)
 }
 
 /*
- * x86Sim: the dbus wrapper is optional (darling src/native): on a host without libdbus-1 it still loads, but any
- * call into it aborts the process. iokitd then died at startup (LogindSleep's first call) and IOKit clients waited for
- * it forever (an iOS simulator boot stayed black). Without the library there is simply no host bus. Weak, so an
- * older wrapper without the function counts as having the library, as before.
+ * The dbus wrapper is optional (darling src/native): on a host without libdbus-1 it still loads, but any
+ * call into it aborts the process. iokitd then died at startup and IOKit clients waited for it indefinitely.
+ * Without the library there is simply no host bus. Weak, so an older wrapper without the function counts
+ * as having the library, as before.
  */
 extern int darling_dbus_available(void) __attribute__((weak_import));
 
