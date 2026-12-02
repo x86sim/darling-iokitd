@@ -85,6 +85,7 @@ set(iokitd_sources
 	src/IOHIDGamepadDevice.mm
 	src/IOHIDLibUserClient.mm
 	src/IOHIDDeviceMatching.mm
+	src/IOHIDElementProperties.mm
 	src/IOHIDInputDevice.mm
 	src/IOHIDDescriptorDevice.mm
 	src/HostHIDDescriptor.c
