@@ -147,6 +147,13 @@ void IOPlatformExpertDevice::registerSelf(ServiceRegistry* targetServiceRegistry
 	std::string name = model ? (const char*) [model bytes] : "IOPlatformExpertDevice";
 	device->registerInPlane(kIOServicePlane, name.c_str(), IORegistryEntry::root());
 
+	// the device tree plane has no entries under Darling, so a client that walks it —
+	// IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/…"), or launchd's own
+	// lookup of IODeviceTree:/chosen (src/launchd/support/launchctl.c) — finds nothing.
+	// Register the platform expert device there too, so the plane has a child to start from. On macOS that child is
+	// the platform expert device under the same name it has in the IOService plane (the model).
+	device->registerInPlane(kIODeviceTreePlane, name.c_str(), IORegistryEntry::root());
+
 	// x86Sim: the Neural Engine node of an Apple silicon Mac's device tree (IODeviceTree:/arm-io/ane), with only its
 	// "ane-type" (the M1 reference Mac's value, <40000000>). Apple's simulators run on Apple silicon Macs only, and the
 	// simulator's libMobileGestalt answers HasAppleNeuralEngine from the host's registry: ane-type > 0, searched
@@ -159,7 +166,6 @@ void IOPlatformExpertDevice::registerSelf(ServiceRegistry* targetServiceRegistry
 	static IODeviceTreeNode* ane = new IODeviceTreeNode(@{
 		@"ane-type": [NSData dataWithBytes: &aneType length: sizeof(aneType)],
 	});
-	device->registerInPlane(kIODeviceTreePlane, "device-tree", IORegistryEntry::root());
 	armIO->registerInPlane(kIODeviceTreePlane, "arm-io", device);
 	ane->registerInPlane(kIODeviceTreePlane, "ane", armIO);
 }
