@@ -24,9 +24,9 @@
 #include <stdexcept>
 #include <iostream>
 
-// x86Sim: no EGL/GL here. The surfaces are plain shared memory (IOSurface.mm's GL texture path is
-// compiled out), and an EGL display on the host X server made glvnd load the whole GPU driver (NVIDIA:
-// libEGL_nvidia/libGLX_nvidia/libnvidia-*, ~85 MB PSS) into every phone's iokitd for nothing.
+// x86Sim: no EGL/GL here. IOSurfaceRoot makes no surfaces (the IOSurface framework allocates them in the
+// client, see createSurface), and an EGL display on the host X server made glvnd load the whole GPU driver
+// (NVIDIA: libEGL_nvidia/libGLX_nvidia/libnvidia-*, ~85 MB PSS) into every phone's iokitd for nothing.
 IOSurfaceRoot::IOSurfaceRoot()
 {
 }
@@ -72,6 +72,11 @@ IOReturn IOSurfaceRoot::newUserClient(uint32_t type, IOUserClient** client)
 		*client = nullptr;
 		return kIOReturnUnsupported;
 	}
+	// The caller drops one send right of the returned user client once the reply has carried its own. Handing
+	// the service itself back must therefore add one, or the right that the daemon holds on the service for
+	// good is spent by the first open: once every client let go of the service, its no-senders notification
+	// would delete the service, which is not heap allocated, and iokitd would crash.
+	retain();
 	*client = this;
 	return kIOReturnSuccess;
 }
@@ -148,35 +153,14 @@ IOExternalMethod *IOSurfaceRoot::getExternalMethodForIndex(UInt32 index)
 
 IOReturn IOSurfaceRoot::createSurface(const void* inputData, void* outputData, IOByteCount inputCount, IOByteCount* outputCount)
 {
-	CFStringRef errorString;
-	CFTypeRef cf = IOCFUnserializeBinary(static_cast<const char*>(inputData), inputCount, nullptr, 0, &errorString);
-
-	if (!cf)
-	{
-		CFShow(errorString);
-		CFRelease(errorString);
-		return KERN_INVALID_ARGUMENT;
-	}
-	if (CFGetTypeID(cf) != CFDictionaryGetTypeID())
-	{
-		CFRelease(cf);
-		return KERN_INVALID_ARGUMENT;
-	}
-
-	IOReturn ret = KERN_SUCCESS;
-	
-	try
-	{
-		IOSurface* surface = new IOSurface(m_nextSurfaceID++, (NSDictionary*) cf);
-	}
-	catch (const std::exception& e)
-	{
-		std::cerr << "Error in IOSurfaceRoot::createSurface(): " << e.what() << std::endl;
-		ret = KERN_INVALID_ARGUMENT;
-	}
-
-	CFRelease(cf);
-	return ret;
+	// IOSurfaceRoot keeps no surfaces: every other selector (release, lock, unlock, lookup, use counts, Mach ports)
+	// is unsupported, and the IOSurface framework allocates and shares surface memory itself. A surface made here
+	// could never be locked or released, so none is made and nothing is allocated. The answer is "not supported"
+	// with an empty reply, which the framework treats like an absent IOSurfaceRoot and allocates the surface in the
+	// client. The reply size is set explicitly because the buffer arrives with the client's capacity as its size
+	// and holds stale bytes of this process's stack.
+	*outputCount = 0;
+	return KERN_NOT_SUPPORTED;
 }
 
 IOReturn IOSurfaceRoot::releaseSurface(IOSurfaceID surfaceID)
