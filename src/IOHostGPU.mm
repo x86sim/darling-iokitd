@@ -45,13 +45,18 @@ static void* findHostSymbol(void* library, const char* symbol)
 	return _elfcalls->dlsym(library, symbol);
 }
 
+static int closeHostLibrary(void* library)
+{
+	return _elfcalls->dlclose(library);
+}
+
 // The video memory of the GPU as its driver tells it, 0 if it does not
 static uint64_t driverVideoMemory(const host_gpu& gpu)
 {
 	if (gpu.vram_bytes != 0 || !gpu.is_pci || strcmp(gpu.driver, "nvidia") != 0 ||
-		!_elfcalls || !_elfcalls->dlopen || !_elfcalls->dlsym)
+		!_elfcalls || !_elfcalls->dlopen || !_elfcalls->dlsym || !_elfcalls->dlclose)
 		return gpu.vram_bytes;
-	return host_nvml_vram(openHostLibrary, findHostSymbol, &gpu);
+	return host_nvml_vram(openHostLibrary, findHostSymbol, closeHostLibrary, &gpu);
 }
 
 // A PCI id as the 4 little-endian bytes that IOPCIDevice's "vendor-id" and "device-id" are

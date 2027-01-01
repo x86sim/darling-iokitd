@@ -32,9 +32,10 @@ extern "C" {
 
 typedef void* (*host_dlopen_fn)(const char* name);
 typedef void* (*host_dlsym_fn)(void* library, const char* symbol);
+typedef int (*host_dlclose_fn)(void* library);
 
 // Bytes of video memory of the PCI GPU, or 0 if NVML is missing or does not know the device
-uint64_t host_nvml_vram(host_dlopen_fn open_library, host_dlsym_fn find_symbol, const struct host_gpu* gpu);
+uint64_t host_nvml_vram(host_dlopen_fn open_library, host_dlsym_fn find_symbol, host_dlclose_fn close_library, const struct host_gpu* gpu);
 
 #ifdef __cplusplus
 }

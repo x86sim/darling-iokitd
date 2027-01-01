@@ -25,12 +25,8 @@
 typedef struct nvml_device* nvml_device_t;
 struct nvml_memory { unsigned long long total, free, used; };
 
-uint64_t host_nvml_vram(host_dlopen_fn open_library, host_dlsym_fn find_symbol, const struct host_gpu* gpu)
+static uint64_t vram_from(void* library, host_dlsym_fn find_symbol, const struct host_gpu* gpu)
 {
-	void* library = open_library("libnvidia-ml.so.1");
-	if (!library)
-		return 0;
-
 	// NVML returns 0 (NVML_SUCCESS) on success
 	int (*init)(void) = (int (*)(void)) find_symbol(library, "nvmlInit_v2");
 	int (*shut_down)(void) = (int (*)(void)) find_symbol(library, "nvmlShutdown");
@@ -51,5 +47,16 @@ uint64_t host_nvml_vram(host_dlopen_fn open_library, host_dlsym_fn find_symbol, 
 		bytes = memory.total;
 
 	shut_down();
+	return bytes;
+}
+
+uint64_t host_nvml_vram(host_dlopen_fn open_library, host_dlsym_fn find_symbol, host_dlclose_fn close_library, const struct host_gpu* gpu)
+{
+	void* library = open_library("libnvidia-ml.so.1");
+	if (!library)
+		return 0;
+	uint64_t bytes = vram_from(library, find_symbol, gpu);
+	// It is asked once: loaded, it and libcuda keep about 22 MB for as long as iokitd runs
+	close_library(library);
 	return bytes;
 }
