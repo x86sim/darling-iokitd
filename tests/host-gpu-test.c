@@ -84,7 +84,7 @@ static void pci_device(const char* directory, const char* vendor, const char* de
 }
 
 // A fake NVML: one GPU at 00000000:0a:00.1 with 12 GiB
-static int nvml_present, nvml_init_result, nvml_missing_symbol, nvml_initialized;
+static int nvml_present, nvml_init_result, nvml_missing_symbol, nvml_initialized, nvml_open;
 
 static int fake_init(void) { if (nvml_init_result == 0) nvml_initialized++; return nvml_init_result; }
 static int fake_shutdown(void) { nvml_initialized--; return 0; }
@@ -108,7 +108,17 @@ static int fake_memory_info(void* device, unsigned long long memory[3])
 
 static void* fake_open(const char* name)
 {
-	return nvml_present && strcmp(name, "libnvidia-ml.so.1") == 0 ? &nvml_present : NULL;
+	if (!nvml_present || strcmp(name, "libnvidia-ml.so.1") != 0)
+		return NULL;
+	nvml_open++;
+	return &nvml_present;
+}
+
+static int fake_close(void* library)
+{
+	(void) library;
+	nvml_open--;
+	return 0;
 }
 
 static void* fake_find(void* library, const char* symbol)
@@ -134,18 +144,19 @@ static void test_nvml(void)
 	gpu.bus = 0x0a;
 	gpu.function = 1;
 
-	CHECK(host_nvml_vram(fake_open, fake_find, &gpu) == 0);
+	CHECK(host_nvml_vram(fake_open, fake_find, fake_close, &gpu) == 0);
 	nvml_present = 1;
-	CHECK(host_nvml_vram(fake_open, fake_find, &gpu) == 12ULL << 30);
+	CHECK(host_nvml_vram(fake_open, fake_find, fake_close, &gpu) == 12ULL << 30);
 	nvml_missing_symbol = 1;
-	CHECK(host_nvml_vram(fake_open, fake_find, &gpu) == 0);
+	CHECK(host_nvml_vram(fake_open, fake_find, fake_close, &gpu) == 0);
 	nvml_missing_symbol = 0;
 	nvml_init_result = 9; // NVML_ERROR_DRIVER_NOT_LOADED
-	CHECK(host_nvml_vram(fake_open, fake_find, &gpu) == 0);
+	CHECK(host_nvml_vram(fake_open, fake_find, fake_close, &gpu) == 0);
 	nvml_init_result = 0;
 	gpu.domain = 1; // another device
-	CHECK(host_nvml_vram(fake_open, fake_find, &gpu) == 0);
+	CHECK(host_nvml_vram(fake_open, fake_find, fake_close, &gpu) == 0);
 	CHECK(nvml_initialized == 0);
+	CHECK(nvml_open == 0);
 }
 
 int main(int argc, char** argv)
